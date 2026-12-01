@@ -597,11 +597,11 @@ const EmailImport = (() => {
   }
 
   // Called by PendingPrompt.addAll(), which owns the isSyncing guard, toast and calendar refresh.
-  // Checked rows are queued; unchecked complete rows are dropped (marked seen so they do not
-  // come back). Incomplete (orange) rows can't be checked, so they stay for the user to fill in.
+  // Checked rows are queued; every other row (unchecked, or orange and never filled in) is
+  // dropped and marked seen so it does not pop up again on the next open.
   function addChecked() {
     const chosen = pending.filter(it => it.checked && isComplete(it));
-    const dropped = pending.filter(it => !it.checked && isComplete(it));
+    const dropped = pending.filter(it => !chosen.includes(it));
     const promises = chosen.map(it => isTransfer(it)
       ? addAndSyncTransfer(it)
       : it.kind === 'invest'

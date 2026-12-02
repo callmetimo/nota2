@@ -253,6 +253,12 @@ function ccInstallmentsHTML(u, off, bdByPm, anchorDate) {
   if (!views.length) return { html: '', paid: 0, count: 0 };
   views.sort((a, b) => (off === 0 ? b.s.remaining - a.s.remaining : 0) || b.paid - a.paid);
   const paid = views.reduce((n, v) => n + v.paid, 0);
+  // Current cycle only: the monthly rule that adds the next instalment on its own (hidden from Recurring).
+  const autoLine = s => {
+    if (off !== 0 || s.xMax >= s.y || typeof findInstallmentRuleFor !== 'function') return '';
+    const a = findInstallmentRuleFor(s);
+    return a ? `<div class="ccu-note">Auto-adds ${a.k ? '#' + a.k + ' ' : ''}on ${esc(ccShortDate(a.next))} · <button type="button" class="ccu-link" onclick="stopInstallmentRule(${a.id})">Stop</button></div>` : '';
+  };
   const rowsHtml = views.map(v => {
     const s = v.s, x = v.last ? v.last.x : s.xMax, amt = v.last ? v.last.row.amount : s.amount;
     const finished = off === 0 && s.xMax >= s.y;
@@ -260,6 +266,7 @@ function ccInstallmentsHTML(u, off, bdByPm, anchorDate) {
     return `<div class="ccu-irow">
       <div class="ccu-irow-t">${esc(s.name)} · #${x}/${s.y} · ${fRp(amt)}/mo${finished ? '<span class="ccu-done">done</span>' : ''}</div>
       ${s.note ? `<div class="ccu-note">${esc(s.note)}</div>` : ''}
+      ${autoLine(s)}
       <div class="ccu-two"><span class="ccu-paid">${v.paid ? `Paid ${fRp(v.paid)}` : 'Paid –'}</span>${remaining}</div>
       ${off === 0 && s.stale ? `<span class="ccu-flag">Not recorded since ${esc(ccShortDate(s.lastDate))}</span>` : ''}
     </div>`;

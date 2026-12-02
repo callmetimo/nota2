@@ -304,16 +304,78 @@ function _updateIntervalUnit(freqId, intId, unitId) {
   document.getElementById(unitId).textContent = n === 1 ? units[0] : units[1];
 }
 
-// Old installment rules (installmentTotal > 0) stay in the sheet untouched but no longer generate anything:
-// installments are tracked from the recorded "CICILAN KE X DARI Y" rows in CC Usage. Reverting this
-// commit brings them back exactly as they were.
-function isLegacyInstallmentRule(r) { return Number(r.installmentTotal) > 0; }
+// ── CC installment rules ──────────────────────────────────────────────────────
+// Choosing Installment (new transaction, or converting a saved charge) saves instalment 1 as "<name> (1/N)" and
+// creates one monthly rule "<name> (Installment)" that offers instalments 2..N each month (named "<name> (k/N)").
+// CC Usage reads those rows as the same series. (v4.129 had switched this engine off; v4.149 turned it back on.)
+function dateToMonthKey(dateStr) {
+  if (!dateStr) return curMonthKey();
+  const parts = dateStr.split('-');
+  return `${parts[0]}-${parts[1]}`;
+}
+
+function getEndMonth(dateStr, months) {
+  const parts = dateStr.split('-');
+  let y = parseInt(parts[0], 10), m = parseInt(parts[1], 10) + months - 1;
+  while (m > 12) { m -= 12; y += 1; }
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+function getInstallmentName(rule, monthKey) {
+  if (!rule.installmentTotal || !rule.installmentStart) return rule.tx;
+  const [startY, startM] = rule.installmentStart.split('-').map(Number);
+  const [curY, curM] = monthKey.split('-').map(Number);
+  const curIndex = (curY - startY) * 12 + (curM - startM) + 1;
+  if (curIndex <= rule.installmentTotal) {
+    const cleanName = rule.tx.replace(/\s*\(Installment\)$/i, '');
+    return `${cleanName} (${curIndex}/${rule.installmentTotal})`;
+  }
+  return rule.tx;
+}
+
+function isInstallmentRule(r) { return Number(r.installmentTotal) > 0; }
+
+// The active installment rule behind a CC Usage series `s` ({name, y, pm}), with its next occurrence, or null.
+function findInstallmentRuleFor(s) {
+  const lc = x => String(x || '').toLowerCase();
+  const r = loadRecurring().find(x => x.active && isInstallmentRule(x) && lc(x.pm) === lc(s.pm)
+    && Number(x.installmentTotal) === s.y
+    && CCUsageCore.parseInstallment(`${x.tx.replace(/\s*\(Installment\)$/i, '')} (1/${s.y})`).normName === s.name);
+  if (!r) return null;
+  const fired = _firedThrough(r);
+  const next = _ruleOccurrences(r, fired ? _isoAddDays(fired, 1) : _ruleStart(r), _isoAddDays(todayISO(), 800))
+    .find(d => !(r.endMonth && d.slice(0, 7) > r.endMonth)) || null;
+  if (!next) return null;
+  const k = (getInstallmentName(r, next.slice(0, 7)).match(/\((\d+)\/\d+\)$/) || [])[1];
+  return { id: r.id, next, k: k ? +k : null };
+}
+
+// CC Usage "Stop": this is the only place an installment rule can be removed (it is hidden from Recurring).
+function stopInstallmentRule(id) {
+  if (!confirm('Stop adding the remaining instalments automatically?')) return;
+  _tombstoneRecurringId(id);
+  saveRecurring(loadRecurring().filter(x => x.id !== id));
+  if (typeof renderCCUsage === 'function') renderCCUsage();
+  showToast('Stopped ✓', 'success');
+}
+
+// The rule that records instalments 2..N. `date` is instalment 1's date, `amount` the monthly share (IDR).
+function buildInstallmentRule({ tx, cat, amount, pm, notes, date, months }) {
+  return {
+    id: Date.now() + 1, type: 'expense', tx: `${tx} (Installment)`, cat, amount, pm, notes: notes || '',
+    dayOfMonth: parseInt(date.split('-')[2]) || 1, active: true,
+    lastFired: dateToMonthKey(date),           // instalment 1 is the row just saved
+    endMonth: getEndMonth(date, months),
+    installmentTotal: months, installmentStart: dateToMonthKey(date),
+    frequency: 'monthly', interval: 1, monthOfYear: parseInt(date.split('-')[1]) || 1, startDate: date
+  };
+}
 
 function getRecurringDue() {
   const today = todayISO();
   const due = [];
   loadRecurring().forEach(r => {
-    if (!r.active || isLegacyInstallmentRule(r)) return;
+    if (!r.active) return;
     const fired = _firedThrough(r);
     // Every occurrence on or before today that hasn't been handled yet — a backlog is offered
     // in full (one entry per missed occurrence), each carrying its own date as `_date`.
@@ -329,7 +391,7 @@ function getRecurringProjections(year, month) {
   const from = _isoOf(year, month, 1), to = _isoOf(year, month, _lastDayOf(year, month));
   const out = [];
   loadRecurring().forEach(r => {
-    if (!r.active || isLegacyInstallmentRule(r)) return;
+    if (!r.active) return;
     const fired = _firedThrough(r);
     _ruleOccurrences(r, from, to).forEach(date => {
       if (date <= fired) return;
@@ -338,7 +400,7 @@ function getRecurringProjections(year, month) {
         id: `proj_${r.id}_${date}`,
         ruleId: r.id,
         date,
-        tx: r.tx,
+        tx: getInstallmentName(r, date.slice(0, 7)),
         amount: r.amount,
         category: r.cat,
         pm: r.pm,
@@ -538,7 +600,7 @@ function _renderRecurringPrompt() {
     <label class="recurring-prompt-item">
       <input class="recurring-prompt-check" type="checkbox" data-ridx="${i}" checked onchange="_updateRecurringPromptBtn()">
       <div class="recurring-prompt-info">
-        <div class="recurring-prompt-tx">${esc(r.tx)}</div>
+        <div class="recurring-prompt-tx">${esc(getInstallmentName(r, r._date.slice(0, 7)))}</div>
         <div class="recurring-prompt-meta">${esc(r.cat)} · ${esc(r.pm)} · ${esc(isoDisp(r._date))}</div>
       </div>
       <div class="recurring-prompt-amt ${r.type === 'income' ? 'income' : ''}" style="color:${r.type==='income'?'var(--green)':'var(--text)'}">${r.type === 'income' ? '+' : '-'}${fRp(r.amount)}</div>
@@ -556,7 +618,7 @@ function _updateRecurringPromptBtn() {
 // the local optimistic transaction and pushes it to the sheet the same way submitOpex() does.
 function _addAndSyncRecurringRule(r) {
   const today = r._date || todayISO();  // the occurrence's own date (a backlog item may be older)
-  const rec = { id: Date.now() + Math.random(), date: today, tx: r.tx, amount: r.amount,
+  const rec = { id: Date.now() + Math.random(), date: today, tx: getInstallmentName(r, today.slice(0, 7)), amount: r.amount,
     category: r.cat, pm: r.pm, notes: r.notes || '', type: r.type, synced: false,
     // Foreign-currency account (email import): amount above is the Rp figure, these keep the native one.
     ...(r.ccy ? { nativeAmount: r.nativeAmount, ccy: r.ccy } : {}) };
@@ -696,11 +758,12 @@ function dismissRecurringPrompt() {
 // ── RECURRING LIST PAGE ───────────────────────────────────────────────────────
 
 function renderRecurringList() {
+  // Installment rules are managed in Profile > CC Usage (installments section), not here.
   const all = loadRecurring();
-  const rules = all.filter(r => !isLegacyInstallmentRule(r));
+  const rules = all.filter(r => !isInstallmentRule(r));
   const hidden = all.length - rules.length;
   const hiddenNote = hidden
-    ? `<p style="color:var(--text2);text-align:center;padding:12px 0;font-size:12px">${hidden} old installment rule${hidden > 1 ? 's' : ''} hidden — installments are now tracked in CC Usage.</p>`
+    ? `<p style="color:var(--text2);text-align:center;padding:12px 0;font-size:12px">${hidden} installment rule${hidden > 1 ? 's' : ''} managed in CC Usage.</p>`
     : '';
   const container = document.getElementById('recurringListContainer');
   if (!rules.length) {

@@ -172,6 +172,35 @@ Sejumlah	:	USD 20.00`);
   assert.equal(r.nativeAmount, 20);
 });
 
+const cimbCcBody = (amt, merchant = 'AGODA.COM A O WARSZA Internet SGP') => `Yth. Pemegang Kartu Kredit CIMB Niaga, Terima kasih telah bertransaksi menggunakan Kartu Kredit CIMB Niaga.
+
+Untuk kenyamanan dan keamanan transaksi Bapak/Ibu, berikut kami informasikan penggunaan Kartu Kredit CIMB Niaga :
+
+No. Kartu Kredit	:	5289-19XX-XXXX-XX27
+Jumlah Transaksi	:	${amt}
+Tanggal/Waktu Transaksi	:	2026-12-01/21:11:28
+Nama Merchant	:	${merchant}`;
+
+t('CIMB Niaga credit card purchase ("Konfirmasi Transaksi") in rupiah', () => {
+  const r = EmailParser.parse(cimbCcBody('1,416,087.00 IDR'), '2026-12-02');
+  assert.equal(r.typeId, 'cc');
+  assert.equal(r.direction, 'expense');
+  assert.equal(r.amount, 1416087);
+  assert.equal(r.date, '2026-12-01');
+  assert.equal(r.merchant, 'AGODA.COM A O WARSZA');
+  assert.equal(r.defaultTx, 'Agoda.com A O Warsza');
+  assert.ok(r.sourceKey.endsWith('27'));
+});
+
+t('CIMB Niaga credit card purchase in a foreign currency leaves the rupiah amount blank', () => {
+  const r = EmailParser.parse(cimbCcBody('12.30 USD', 'OPENAI SAN FRANCISCO USA'), '');
+  assert.equal(r.typeId, 'cc');
+  assert.equal(r.amount, null);
+  assert.equal(r.ccy, 'USD');
+  assert.equal(r.nativeAmount, 12.3);
+  assert.equal(r.merchant, 'OPENAI SAN FRANCISCO');
+});
+
 const debitBody = amt => `Kepada Bapak/Ibu Nasabah yang terhormat,
 
 Berikut kami informasikan detail transaksi Kartu Debit CIMB Niaga Bapak/Ibu:

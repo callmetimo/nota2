@@ -42,6 +42,7 @@ const EmailImport = (() => {
       mk('bca-ccpay', 'BCA - CC payment', 'bca@bca.co.id', 'Paylater, Kartu Kredit'),
       mk('bca-other', 'BCA - other bank transaction', 'bca@bca.co.id', ''),
       mk('bca-ccnotice', 'BCA - CC notice', 'kartukreditbca@bca.co.id', ''),
+      mk('cimb-ccnotice', 'CIMB - CC notice', 'creditcard.notification@cimbniaga.co.id', ''),
       mk('cimb-bifast', 'CIMB - BI Fast', 'BIFAST.NOREPLY@cimbniaga.co.id', ''),
       mk('mandiri-bifast', 'Mandiri - BI Fast', 'mcm@bankmandiri.co.id', ''),
     ];
@@ -156,6 +157,11 @@ const EmailImport = (() => {
       // Used Email Import before the list was editable: start from the bank types they had.
       out.sources = defaultSources().map(d => ({ ...d, action: 'ask' }));
     }   // else: a new user starts with an empty list
+    // Added after the list became editable: users who already have a list get this type too,
+    // unless they already cover that sender themselves. (Set it to Ignore rather than deleting it.)
+    if (out.sources.length && !out.sources.some(s => /creditcard\.notification@cimbniaga/i.test(s.senders))) {
+      out.sources.push(defaultSources().find(d => d.id === 'cimb-ccnotice'));
+    }
     if (Array.isArray(c.accounts)) {
       out.accounts = c.accounts.filter(a => a && a.key && a.pm).map(a => ({ key: String(a.key), pm: String(a.pm) }));
     }

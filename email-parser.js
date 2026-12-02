@@ -280,6 +280,27 @@ const EmailParser = (() => {
     return out;
   }
 
+  // "[RAHASIA] Konfirmasi Transaksi" (creditcard.notification@cimbniaga.co.id): a CIMB Niaga credit
+  // card purchase. Amount is "1,416,087.00 IDR" (code after the number, "." decimals); a foreign
+  // purchase carries its own code ("12.30 USD") and comes back with amount null + nativeAmount.
+  function parseCimbCreditCard(text) {
+    if (!/Kartu Kredit/i.test(text) || !/Jumlah Transaksi/i.test(text) || !/Nama Merchant/i.test(text)) return null;
+    const raw = field(text, ['Jumlah Transaksi'], true);
+    if (!raw) return null;
+    const out = base('cc', text);
+    // "AGODA.COM A O WARSZA Internet SGP": drop the trailing channel word and country code.
+    const merchant = cleanMerchant(field(text, ['Nama Merchant'], true))
+      .replace(/\s+Internet\s+[A-Z]{3}$/i, '').replace(/\s+[A-Z]{3}$/, '');
+    Object.assign(out, {
+      merchant, ref: '', rawType: 'Credit card',
+      date: parseDate(field(text, ['Tanggal/Waktu Transaksi', 'Tanggal Transaksi'], true)),
+      sourceKey: sourceKey(field(text, ['No. Kartu Kredit', 'No Kartu Kredit', 'Nomor Kartu Kredit'], true)),
+      defaultTx: titleCase(merchant) || 'Credit card purchase',
+    });
+    applyAmount(out, raw);
+    return out;
+  }
+
   function parseBifast(text) {
     if (!/penerimaan dana/i.test(text) && !/BI-?FAST/i.test(text)) return null;
     const sender = cleanMerchant(field(text, ['Nama Pengirim'], true));
@@ -329,7 +350,7 @@ const EmailParser = (() => {
     // Type" line that parseBcaJournal would otherwise claim as an expense.
     const out = /Mandiri Cash Management/i.test(text)
       ? parseMandiriCm(text)
-      : (parseBcaJournal(text) || parseCreditCardNotice(text) || parseCimbDebit(text) || parseBifast(text));
+      : (parseBcaJournal(text) || parseCreditCardNotice(text) || parseCimbCreditCard(text) || parseCimbDebit(text) || parseBifast(text));
     if (!out) return null;
     // "Credit Card Reversal/Void Transaction Notification": same fields as a purchase, but the money
     // comes back — a purchase read as an expense would double the cost instead of cancelling it.

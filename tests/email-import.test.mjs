@@ -151,9 +151,14 @@ t('normalizeConfig: sanitizes types, accounts, rules, and sources', () => {
   assert.equal(norm.rules[0].mode, 'starts');
   assert.equal(norm.rules[0].tx, 'Grab Transport');
 
-  assert.equal(norm.sources.length, 1);
+  // The user's own type is kept as-is; the CIMB credit card notice type is appended for them.
+  assert.equal(norm.sources.length, 2);
   assert.equal(norm.sources[0].id, 's1');
   assert.equal(norm.sources[0].name, 'Receipts');
+  assert.equal(norm.sources[1].id, 'cimb-ccnotice');
+  // ...unless they already cover that sender themselves.
+  const own = internals.normalizeConfig({ sources: [{ id: 'x1', name: 'My CC', senders: 'CREDITCARD.NOTIFICATION@cimbniaga.co.id', reader: 'bank' }] });
+  assert.equal(own.sources.length, 1);
 });
 
 t('normalizeConfig: populates default sources for legacy config without sources array', () => {

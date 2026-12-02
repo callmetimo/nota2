@@ -207,15 +207,15 @@ const CCUsageCore = (() => {
   }
 
   // Turns a full-payment charge into installment 1 of `months`. `amount` is the whole purchase (principal).
-  // The monthly share is rounded; the rounding difference is absorbed by the last instalment elsewhere via the
-  // [pokok:P] tag. Notes are capped at 200 chars, so the user's part is cut, never the tag.
+  // The row is named "<tx> (1/N)" (the format parseInstallment reads) and the notes are left untouched: no [pokok:P]
+  // tag any more, so CC Usage derives the remaining balance as monthly amount x instalments left (off by at most
+  // N rupiah on the last instalment). Old rows that still carry a tag keep using it.
   function applyInstallment({ tx, notes, amount, nativeAmount, months }) {
-    const tag = `[pokok:${Math.round(amount)}]`;
     return {
-      tx: `${tx} CICILAN KE 1 DARI ${months}`,
+      tx: `${tx} (1/${months})`,
       amount: Math.round(amount / months),
       nativeAmount: nativeAmount ? Math.round((nativeAmount / months) * 100) / 100 : nativeAmount,
-      notes: `${String(notes || '').slice(0, 200 - tag.length - 1)} ${tag}`.trim()
+      notes: String(notes || '')
     };
   }
 

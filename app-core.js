@@ -23,7 +23,7 @@ if (location.protocol === 'http:' && location.hostname !== 'localhost' && locati
   location.replace('https:' + location.href.slice(5));
 }
 
-const APP_VERSION = 'v4.147';
+const APP_VERSION = 'v4.148';
 const APP_BUILD = '2026-11-25a'; // surfaced in the Account page (see #acctInfoBuild) for support diagnostics
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(e => console.warn('[SW]', e.message));
@@ -1583,7 +1583,7 @@ async function submitOpex() {
   let finalTx = tx;
   let finalNotes = notes;
   if (isInstallment) {
-    // Installments are tracked in CC Usage from the "CICILAN KE X DARI Y" rows, not from a recurring rule.
+    // Installments are tracked in CC Usage from the "(X/Y)" rows, not from a recurring rule.
     ({ tx: finalTx, amount: finalAmount, nativeAmount: finalNativeAmount, notes: finalNotes } =
       CCUsageCore.applyInstallment({ tx, notes, amount, nativeAmount, months: installmentMonths }));
   }

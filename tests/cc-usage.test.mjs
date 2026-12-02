@@ -309,15 +309,13 @@ t('interest: the bank\'s own interest row switches the estimate off and is not p
   assert.equal(C.computeCCUsage(oct, octRows, '2026-10-25', { cc: 25 }).interest.state, 'ok');
 });
 
-t('applyInstallment: monthly share, name suffix, [pokok] tag, notes cap, native amount', () => {
+t('applyInstallment: monthly share, "(1/N)" name, notes untouched, native amount', () => {
   const r = C.applyInstallment({ tx: 'Laptop', notes: 'Halle', amount: 1000000, nativeAmount: 0, months: 3 });
-  assert.equal(r.tx, 'Laptop CICILAN KE 1 DARI 3');
+  assert.equal(r.tx, 'Laptop (1/3)');
   assert.equal(r.amount, 333333);
-  assert.equal(r.notes, 'Halle [pokok:1000000]');
-  assert.equal(C.parseInstallment(r.tx).y, 3);
-  const long = C.applyInstallment({ tx: 'X', notes: 'n'.repeat(200), amount: 7, months: 2 });
-  assert.equal(long.notes.length, 200);
-  assert.ok(long.notes.endsWith('[pokok:7]'));
+  assert.equal(r.notes, 'Halle');
+  const p = C.parseInstallment(r.tx);
+  assert.deepEqual([p.x, p.y, p.normName], [1, 3, 'LAPTOP']);
   assert.equal(C.applyInstallment({ tx: 'X', notes: '', amount: 100, nativeAmount: 100, months: 3 }).nativeAmount, 33.33);
 });
 

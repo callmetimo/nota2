@@ -23,7 +23,7 @@ if (location.protocol === 'http:' && location.hostname !== 'localhost' && locati
   location.replace('https:' + location.href.slice(5));
 }
 
-const APP_VERSION = 'v4.149';
+const APP_VERSION = 'v4.150';
 const APP_BUILD = '2026-11-25a'; // surfaced in the Account page (see #acctInfoBuild) for support diagnostics
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(e => console.warn('[SW]', e.message));
@@ -1518,7 +1518,23 @@ async function submitOpex() {
     // failed edit still got a recurring rule created as if it had succeeded.
     // Read before updateTransaction() closes the overlay: an installment never gets a recurring rule.
     const convertedToInstallment = isInstallmentSelected();
+    let instRule = null;
+    if (convertedToInstallment) {
+      const _pm = sanitizeInput(document.getElementById('inputPm').value, 50).trim();
+      const _months = parseInt(document.getElementById('inputInstallmentMonths').value) || 0;
+      const _date = document.getElementById('inputDateRaw').value;
+      if (_months >= 2 && _months <= 60 && _date) {
+        instRule = buildInstallmentRule({
+          tx: sanitizeInput(document.getElementById('inputTx').value, 100).trim(),
+          cat: sanitizeInput(document.getElementById('inputCat').value, 50).trim(), pm: _pm,
+          amount: Math.round(toNativeIdr(_pm, parseGroupedAmt('inputAmount')).amount / _months),
+          notes: sanitizeInput(document.getElementById('inputNotes').value, 200), date: _date, months: _months
+        });
+      }
+    }
     const updateOk = await updateTransaction();
+    // Converted: the saved row is instalment 1, the rule offers 2..N.
+    if (updateOk && instRule) { const rules = loadRecurring(); rules.push(instRule); saveRecurring(rules); }
     if (updateOk && !convertedToInstallment && document.getElementById('inputRecurring').checked) {
       const _txDate = document.getElementById('inputDateRaw').value;
       const _sched = _readRecurringSchedule('inputRecurringFreq', 'inputRecurringInterval', 'inputRecurringStart', _txDate);
@@ -1583,7 +1599,7 @@ async function submitOpex() {
   let finalTx = tx;
   let finalNotes = notes;
   if (isInstallment) {
-    // Installments are tracked in CC Usage from the "(X/Y)" rows, not from a recurring rule.
+    // Instalment 1 is this row; the recurring rule built below offers instalments 2..N.
     ({ tx: finalTx, amount: finalAmount, nativeAmount: finalNativeAmount, notes: finalNotes } =
       CCUsageCore.applyInstallment({ tx, notes, amount, nativeAmount, months: installmentMonths }));
   }
@@ -1620,8 +1636,12 @@ async function submitOpex() {
     }
     else showToast(navigator.onLine ? 'Save failed' : 'Saved offline — will sync ✓', '');
   });
-  // Save recurring rule if toggle is ON
-  if (!isInstallment && document.getElementById('inputRecurring').checked) {
+  // Installment: one monthly rule offers instalments 2..N (named "<tx> (k/N)") in the recurring prompt.
+  if (isInstallment) {
+    const rules = loadRecurring();
+    rules.push(buildInstallmentRule({ tx, cat, amount: finalAmount, pm, notes, date, months: installmentMonths }));
+    saveRecurring(rules);
+  } else if (document.getElementById('inputRecurring').checked) {
     const sched = _readRecurringSchedule('inputRecurringFreq', 'inputRecurringInterval', 'inputRecurringStart', date);
     if (sched) {
       const endMonth = _getEndMonthValue('inputRecurringEndMonth', 'inputRecurringEndYear');

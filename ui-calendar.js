@@ -142,7 +142,12 @@ function calGetMonthData(year, month) {
       // Filter against the live, already-updated txByDay[day] (not the stale `arr`
       // snapshot) — a day can have multiple transfers, and using `arr` here would
       // discard an earlier iteration's merge and restore its two raw unmerged legs.
-      txByDay[day] = txByDay[day].filter(r => !rows.includes(r)).concat([merged]);
+      // Insert the merged entry where its first leg sat (not appended at the end), so it
+      // keeps its chronological place and the panel's reverse() lists newest first.
+      const at = Math.min(...rows.map(r => txByDay[day].indexOf(r)).filter(i => i >= 0));
+      const rest = txByDay[day].filter(r => !rows.includes(r));
+      rest.splice(Math.min(at, rest.length), 0, merged);
+      txByDay[day] = rest;
     });
   });
 
@@ -1039,10 +1044,11 @@ function calSelectDay(cell, dateStr, totalStr, noScroll) {
       </div>`;
     calSetPanelH(0);
   } else {
-    let totalLabel = totalStr + ' total';
-    if (allProjected) totalLabel = totalStr + ' projected';
+    const expStr = totalStr || fRp(0);
+    let totalLabel = expStr + ' total expense';
+    if (allProjected) totalLabel = expStr + ' projected';
     else if (hasFutureTxn && futureCount === txns.length) totalLabel = futureCount + ' future';
-    else if (hasFutureTxn) totalLabel = totalStr + ' total · ' + futureCount + ' future';
+    else if (hasFutureTxn) totalLabel = expStr + ' total expense · ' + futureCount + ' future';
     document.getElementById('calTxTotal').textContent = totalLabel;
     document.getElementById('calTxList').innerHTML = txns.map((tx, idx) => {
       const isTrulyFuture = tx.future && dateStr > todayISO();

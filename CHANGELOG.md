@@ -679,3 +679,12 @@ Ran *before* Session 68's CC Usage work (which starts at v4.124). The distilled,
 - **Importer** (`email-import.js`, `recurring.js`): for an expense/income whose PM is a foreign-currency account (`getOpexPmCcy()`), the amount box/label/list row are in that currency (decimals allowed), and on Add it goes through `toNativeIdr()` like the Expense form (IDR at weighted-average buy rate, `NativeAmount`/`Ccy` stored). `_addAndSyncRecurringRule()` now carries optional `nativeAmount`/`ccy` (other callers unchanged). Transfer/Invest rows stay in Rp.
 - **To use**: Email import settings → add an email type, pick the CIMB debit email (sender `Debitcard.notification@cimbniaga.co.id`), set payment method `USD CIMB` and a category; link the card number to `USD CIMB` on first edit ("remember").
 - Not done on purpose: no auto NZD→USD estimate (Nota has no NZD rate source; the bank's USD figure is always visible in the app).
+
+#### Session 71: Home calendar day panel — newest first, type colors, "total expense" (v4.153) (Claude)
+- **Order**: the day panel reverses the day's list so the newest entry is first, but `calGetMonthData` appended each merged Transfer at the *end* of the day's array, so Transfers always rendered on top. The merged entry now takes the slot of its first leg (`splice` at the lowest index of the paired rows), so it keeps its chronological place.
+- **Dot colors**: `.cal-tx-dot` now uses the same colors as the transaction types: expense `--accent`, income `--green`, invest `--blue`, transfer `#a78bfa` (previously expense was a faint gray and the others were 60% alpha; only Transfer looked colored). The orange unsynced dot is unchanged.
+- **Transfer amount**: removed `.cal-tx-amt.transfer` (purple), so a Transfer amount is white like Expense.
+- **Panel total**: `calSelectDay` now shows `<amount> total expense` (also `… total expense · N future`; the all-projected and all-future variants are unchanged). A day with no plain expense shows `Rp 0 total expense` instead of a blank amount.
+- **Same number as the calendar cell**: the panel's total is the cell's `data-total`, which comes from the same `dayTotal` (`calIsPlainExpense`: excludes Income, Transfer, Investment and credit-card spend). No calculation change was needed; the label now says what it counts.
+- Not browser-verified: checked with `node --check` only.
+- Bumped `APP_VERSION` to `'v4.153'`.

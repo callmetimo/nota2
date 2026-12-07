@@ -18,7 +18,6 @@
 const BUILD = '__BUILD__';
 
 const SHELL_CACHE = 'notapub-shell-' + BUILD;
-const DATA_CACHE  = 'notapub-data-v1';
 const CDN_CACHE   = 'notapub-cdn-v1';
 
 // Core app files cached on install.
@@ -93,7 +92,7 @@ self.addEventListener('install', e => {
 
 // ── Activate: remove stale caches ────────────────────────────
 self.addEventListener('activate', e => {
-  const keep = [SHELL_CACHE, DATA_CACHE, CDN_CACHE];
+  const keep = [SHELL_CACHE, CDN_CACHE];
   e.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
@@ -117,12 +116,6 @@ self.addEventListener('fetch', e => {
     if (BYPASS_HOSTS.has(url) || [...BYPASS_HOSTS].some(h => url.includes(h))) return;
   }
   if (reqHost && (BYPASS_HOSTS.has(reqHost) || [...BYPASS_HOSTS].some(h => reqHost.endsWith('.' + h)))) return;
-
-  // data.json — stale-while-revalidate (instant load, updates in background)
-  if (url.includes('data.json')) {
-    e.respondWith(staleWhileRevalidate(DATA_CACHE, e.request));
-    return;
-  }
 
   // Chart.js CDN — cache-first (immutable versioned URL)
   if (url.includes('cdnjs.cloudflare.com')) {
@@ -167,17 +160,4 @@ async function cacheFirst(cacheName, request) {
   } catch {
     return new Response('Offline', { status: 503, statusText: 'Offline' });
   }
-}
-
-async function staleWhileRevalidate(cacheName, request) {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
-  // Kick off background refresh regardless of cache hit
-  const fetchPromise = fetch(request).then(res => {
-    if (res.ok) cache.put(request, res.clone());
-    return res;
-  }).catch(() => null);
-  // Return cached immediately if available, otherwise wait for network
-  return cached || await fetchPromise
-    || new Response('{}', { headers: { 'Content-Type': 'application/json' } });
 }

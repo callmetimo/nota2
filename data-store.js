@@ -671,20 +671,15 @@ const DataStore = (() => {
 
   // ── OPEX ──────────────────────────────────────────────────────
   async function findOpexRowById(id) {
-    if (!id) return null;
-    const res = await SheetsClient.getValues(spreadsheetId, 'Opex!K2:K');
-    const ids = res.values || [];
-    for (let i = 0; i < ids.length; i++) {
-      if (String(ids[i][0] || '').trim() === String(id).trim()) return i + 2;
-    }
-    return null;
+    const rows = await findOpexRowsByTxId(id);
+    return rows.length ? rows[0] : null;
   }
 
-  async function writeToOpex(date, month, cat, tx, pm, action, amount, notes, future, nativeAmount, ccy) {
+  async function writeToOpex(date, month, cat, tx, pm, action, amount, notes, future, nativeAmount, ccy, customId) {
     const isIncome = action === 'income';
     const income = isIncome ? amount : '';
     const expense = isIncome ? '' : amount;
-    const id = generateId();
+    const id = customId || generateId();
     await SheetsClient.appendValues(spreadsheetId, 'Opex!A:M', [[
       formatDateStr(date), month, cat, tx, pm, income, expense, notes || '', '', future ? 1 : 0, id,
       nativeAmount || '', ccy || '',
@@ -1020,15 +1015,16 @@ const DataStore = (() => {
     }
 
     const id = generateId();
-    let opexId = '';
-    if (action === 'Buy' || action === 'Sell') {
-      const monthKey = month || deriveMonthKey(date);
-      const payMethod = account || pm || 'BCA';
-      opexId = await writeToOpex(date, monthKey, 'Investment', stock, payMethod, action === 'Sell' ? 'income' : 'expense', totalIdr, '');
-    }
+    const isLinked = action === 'Buy' || action === 'Sell';
+    const opexId = isLinked ? generateId() : '';
     await SheetsClient.appendValues(spreadsheetId, 'Invest!A:J', [[
       formatDateStr(date), stock, stockType, action, account || '', lot, price, totalIdr, id, opexId,
     ]]);
+    if (isLinked) {
+      const monthKey = month || deriveMonthKey(date);
+      const payMethod = account || pm || 'BCA';
+      await writeToOpex(date, monthKey, 'Investment', stock, payMethod, action === 'Sell' ? 'income' : 'expense', totalIdr, '', false, '', '', opexId);
+    }
     return { status: 'ok', wrote: true, id };
   }
 
@@ -1333,32 +1329,14 @@ const DataStore = (() => {
     const rows = res.values || [];
     if (rows.length === 0) {
       // Header exists but no data rows — seed now.
-      const seedRows = CONFIG_DEFAULTS.map(it => [
-        it.kind, it.name, it.color, it.ccy, it.assetType, it.archived ? 'TRUE' : 'FALSE', it.sortOrder, it.linkedPM || '',
-        (it.balance !== null && it.balance !== undefined && String(it.balance).trim() !== '') ? Number(it.balance) : '',
-        String(it.balanceDate || '').slice(0, 10),
-        it.showOnInsights === false ? 'FALSE' : 'TRUE',
-        it.creditCard ? 'TRUE' : 'FALSE',
-        '', ''
-      ]);
+      const seedRows = CONFIG_DEFAULTS.map((it, idx) => serializeConfigRow(it, idx));
       await SheetsClient.updateValues(spreadsheetId, `${CONFIG_SHEET}!A${CONFIG_DATA_ROW}:N${CONFIG_DATA_ROW + seedRows.length - 1}`, seedRows);
       return { status: 'ok', items: CONFIG_DEFAULTS };
     }
     const items = rows
       .filter(r => r[1])
       .map((r, idx) => {
-        let balVal = null;
-        if (r[8] !== undefined && r[8] !== null && String(r[8]).trim() !== '') {
-          if (typeof r[8] === 'number') {
-            balVal = isNaN(r[8]) ? null : r[8];
-          } else {
-            let str = String(r[8]).trim().replace(/^(Rp|USD|\$)\s*/i, '');
-            if (/^\d{1,3}(\.\d{3})+$/.test(str)) str = str.replace(/\./g, '');
-            else str = str.replace(/,/g, '');
-            const rawNum = Number(str);
-            if (!isNaN(rawNum)) balVal = rawNum;
-          }
-        }
+        const balVal = parseMoneyCell(r[8], null);
         return {
           kind: String(r[0] || '').trim(),
           name: String(r[1] || '').trim(),
@@ -1366,7 +1344,7 @@ const DataStore = (() => {
           ccy: String(r[3] || '').trim(),
           assetType: String(r[4] || '').trim(),
           archived: String(r[5] || '').trim().toUpperCase() === 'TRUE',
-          sortOrder: Number(r[6]) || idx,
+          sortOrder: (r[6] !== undefined && r[6] !== null && String(r[6]).trim() !== '' && Number.isFinite(Number(r[6]))) ? Number(r[6]) : idx,
           linkedPM: String(r[7] || '').trim(),
           balance: balVal,
           // Sheets values.get defaults to FORMATTED_VALUE, so a date cell can come back
@@ -1422,12 +1400,17 @@ const DataStore = (() => {
     if (!(await emailImportSheetExists())) return { status: 'ok', exists: false, config: null, seen: [] };
     const res = await SheetsClient.getValues(spreadsheetId, `${EMAIL_IMPORT_SHEET}!A2:B3`);
     const out = { status: 'ok', exists: true, config: null, seen: [] };
-    (res.values || []).forEach(row => {
+    const rows = res.values || [];
+    for (const row of rows) {
+      const rawJson = String(row[1] || '');
+      if (!rawJson) continue;
       let parsed = null;
-      try { parsed = JSON.parse(String(row[1] || '')); } catch (e) { return; }
+      try { parsed = JSON.parse(rawJson); } catch (e) {
+        return { status: 'error', message: 'EmailImport JSON unreadable' };
+      }
       if (row[0] === 'config' && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) out.config = parsed;
       if (row[0] === 'seen' && Array.isArray(parsed)) out.seen = parsed.map(String);
-    });
+    }
     return out;
   }
 

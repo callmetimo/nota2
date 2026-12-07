@@ -688,3 +688,20 @@ Ran *before* Session 68's CC Usage work (which starts at v4.124). The distilled,
 - **Same number as the calendar cell**: the panel's total is the cell's `data-total`, which comes from the same `dayTotal` (`calIsPlainExpense`: excludes Income, Transfer, Investment and credit-card spend). No calculation change was needed; the label now says what it counts.
 - Not browser-verified: checked with `node --check` only.
 - Bumped `APP_VERSION` to `'v4.153'`.
+
+#### Session 72: Ponytail Audit & Fixes 1–14 (v4.154) (Antigravity)
+- **Bug & data-integrity fixes (`data-store.js`, `app-core.js`, `ui-settings.js`, `recurring.js`, `accounts.js`)**:
+  - `handleGetConfig()` now preserves `sortOrder: 0` instead of falling back to row index `idx`.
+  - `fetchCurrentMonth()` / `fetchCurrentMonthFresh()` / `patchCurMonthCache()` now track cache freshness per `${y}-${m}` key (`curMonthLastFetchByKey`) instead of one shared scalar.
+  - `handleInvest()` now appends the `Invest` row before writing the linked `Opex` row (pre-generating `opexId`), preventing orphan/duplicate `Opex` rows on retry.
+  - `retryPendingRecurring()` now pushes `[]` when `_recurringDirty` or pending state exists and `RECURRING_RULES` is empty, so deleting the last recurring rule syncs to the sheet.
+  - `computeAccountCurrentBalance()` now skips `<= baseDate` consistently with `buildAccountBalances()` (`r.date > baseDate`).
+  - `handleGetEmailImport()` now returns an error on corrupt non-empty JSON instead of silently returning an empty `seen` list.
+- **Resilience, tests, cleanup & performance (`sheets-client.js`, `gmail-client.js`, `tests/data-store.test.mjs`, `sw.js`, `cc-usage.js`, `accounts.js`)**:
+  - `authedFetch()` and `gmailFetch()` now wrap `fetch()` in `Promise.race` with timer cleanup alongside `AbortController`.
+  - Added `tests/data-store.test.mjs` (4 mocked `SheetsClient` tests) and wired it into `package.json` and `.github/workflows/pages.yml`.
+  - Deduplicated `handleGetConfig()` seed/balance parsing (`serializeConfigRow`, `parseMoneyCell`), `findOpexRowById()` (`findOpexRowsByTxId`), and `b64urlToText()` (`b64ToBytes`).
+  - Removed dead `data.json` / `DATA_CACHE` / `staleWhileRevalidate` from `sw.js`, unused `pendingIds` from `recurring.js`, and dead `buildSmartPills` / `calRefreshOlderMonths` leftovers from `app-core.js` and `ui-calendar.js`.
+  - Escaped `a.color` with `esc()` in `renderAccountBalanceCards()`, and indexed `xfr_` rows in `ccListItems()` to avoid an `O(N^2)` scan.
+- **Verified**: `node --check` on all `*.js` and `tests/*.js`, `vm.Script` parse of all 3 inline `<script>` blocks in `index.html`, and all 4 test suites (82 tests passing).
+- Bumped `APP_VERSION` to `'v4.154'`.

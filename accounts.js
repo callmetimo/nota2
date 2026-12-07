@@ -60,7 +60,7 @@ function computeAccountCurrentBalance(baseAmount, baseDate, acctOrPm, includeInv
     // cash flow).
     if (!includeInvestIdr && r.cat === 'Investment') return;
     const rowDate = `${r.y}-${String(r.m + 1).padStart(2,'0')}-${String(r.d).padStart(2,'0')}`;
-    if (baseDate && rowDate < baseDate) return;
+    if (baseDate && rowDate <= baseDate) return;
     if (!includeInvestIdr) {
       // FX/native-currency account: r.inc/r.exp are always IDR (see getFxAvgRate at the
       // entry point) — only a row explicitly tagged with THIS account's own currency
@@ -81,7 +81,7 @@ function computeAccountCurrentBalance(baseAmount, baseDate, acctOrPm, includeInv
   // 2. Local unsynced transactions and transfers from txHistory
   (txHistory || []).forEach(r => {
     if (r.synced) return;
-    if (baseDate && r.date && r.date < baseDate) return;
+    if (baseDate && r.date && r.date <= baseDate) return;
 
     if (r.type === 'transfer') {
       const fromMatch = matchNames.includes(String(r.fromPm || '').toLowerCase().trim());
@@ -121,7 +121,7 @@ function computeAccountCurrentBalance(baseAmount, baseDate, acctOrPm, includeInv
   if (includeInvestIdr) {
     const allInvest = typeof getAllInvestRows === 'function' ? getAllInvestRows() : (investHistory || []);
     allInvest.forEach(r => {
-      if (baseDate && r.date && r.date < baseDate) return;
+      if (baseDate && r.date && r.date <= baseDate) return;
       const rAcct = String(r.account || '').toLowerCase().trim();
       if (!matchNames.includes(rAcct)) return;
       // Both Buy and Sell now have their cash-flow counted via Step 1's linked Opex
@@ -241,7 +241,8 @@ function renderAccountBalanceCards() {
     if (ccy !== 'IDR' && balObj?.nativeAmount != null) {
       subText = `<div style="font-size:10px;color:var(--text2);margin-top:2px">${ccy} ${balObj.nativeAmount.toLocaleString('en-US', {minimumFractionDigits:0, maximumFractionDigits:2})}</div>`;
     }
-    const highlightStyle = a.color ? ` style="border-color: ${a.color}; background: color-mix(in srgb, ${a.color} 10%, var(--bg2));"` : '';
+    const safeColor = a.color ? esc(a.color) : '';
+    const highlightStyle = safeColor ? ` style="border-color: ${safeColor}; background: color-mix(in srgb, ${safeColor} 10%, var(--bg2));"` : '';
     return `<div class="acct-bal-card"${highlightStyle} onclick="tapAccountCard('${escJsAttr(a.name)}')">
       <div class="acct-bal-name">${esc(a.name)}</div>
       <div class="acct-bal-amount">${fRp(Math.round(bal))}</div>

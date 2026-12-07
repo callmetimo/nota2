@@ -34,10 +34,6 @@ async function fetchRecurring() {
         const pendingRules = JSON.parse(localStorage.getItem('notapub_recurring_pending') || '[]');
         const dirtyIds = new Set(pendingRules.map(r => r.id));
 
-        // Build set of rule IDs that exist in pending (to detect deleted rules)
-        // If a rule was deleted locally and pushed, the new pending won't include it
-        const pendingIds = new Set(pendingRules.map(r => r.id));
-
         // Merge: for any rule in dirtyIds, preserve ALL local fields (full override)
         // Otherwise take server values but preserve critical fields like lastFired
         const serverRules = j.rules.map(r => {
@@ -139,13 +135,8 @@ function retryPendingRecurring() {
   // Always push current RECURRING_RULES (not the stale snapshot in pending).
   // Stale pending data can hold an old lastFired that would overwrite the
   // more-recent value already in memory, re-triggering the recurring prompt.
-  if (RECURRING_RULES.length > 0) {
+  if (RECURRING_RULES.length > 0 || _recurringDirty || pending) {
     _pushRecurringToServer(RECURRING_RULES);
-  } else {
-    // Edge case: dirty flag set but no rules to push — clear the flag
-    _recurringDirty = false;
-    localStorage.removeItem('notapub_recurring_dirty');
-    localStorage.removeItem('notapub_recurring_pending');
   }
 }
 function curMonthKey() {

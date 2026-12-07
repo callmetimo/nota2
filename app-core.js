@@ -23,7 +23,7 @@ if (location.protocol === 'http:' && location.hostname !== 'localhost' && locati
   location.replace('https:' + location.href.slice(5));
 }
 
-const APP_VERSION = 'v4.153';
+const APP_VERSION = 'v4.154';
 const APP_BUILD = '2026-12-06a'; // surfaced in the Account page (see #acctInfoBuild) for support diagnostics
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(e => console.warn('[SW]', e.message));
@@ -310,7 +310,7 @@ function saveAndRenderNW() { renderNetWorth(); }
 // Fetches real-time opex rows for current month from Apps Script.
 // Merges into HIST.opex, overwriting any existing rows for that month.
 // Cache: localStorage nota_curMonth_YYYY_M, expires after 5 minutes.
-let curMonthLastFetch = 0;
+const curMonthLastFetchByKey = {};
 // Monotonic sequence guard: fetchCurrentMonth() is called independently and without
 // synchronization from several flows (recurring add, manual add, edit). If two calls
 // overlap, the slower one can resolve last and re-apply stale sheet state on top of a
@@ -329,7 +329,7 @@ async function fetchCurrentMonth(force, overrideY, overrideM) {
   const cacheKey = curMonthCacheKey(y, m);
 
   // Use cache if < 5 min and not forced
-  if (!force && (now - curMonthLastFetch) < 300000) {
+  if (!force && (now - (curMonthLastFetchByKey[cacheKey] || 0)) < 300000) {
     const cached = localStorage.getItem(cacheKey);
     if (cached) {
       if (histLoaded) _applyCurrentMonthRows(JSON.parse(cached), y, m);
@@ -349,7 +349,7 @@ async function fetchCurrentMonth(force, overrideY, overrideM) {
     const j = await res.json();
     if (j.status === 'ok' && Array.isArray(j.rows)) {
       localStorage.setItem(cacheKey, JSON.stringify(j.rows));
-      curMonthLastFetch = now;
+      curMonthLastFetchByKey[cacheKey] = now;
       _reconcileUnsyncedWithSheet(j.rows, y, m);
       if (mySeq !== curMonthFetchSeq) {
         dupDebugLog('fetchCurrentMonth:staleFetchDiscarded', { y, m, mySeq, curMonthFetchSeq, rows: j.rows.length });
@@ -1334,7 +1334,6 @@ function openInputOverlay() {
   document.getElementById('recurringEndRow').style.display = 'none';
   document.getElementById('inputRecurringEndMonth').value = '';
   document.getElementById('inputRecurringEndYear').value = '';
-  if (typeof buildSmartPills === 'function') buildSmartPills();
   checkCcInstallmentVisibility();
   const ov = document.getElementById('inputOverlay');
   ov.classList.add('open');
@@ -3422,7 +3421,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     patchCurMonthCache();
     calInited = false;
     if (isHome()) {
-      if (calOlderShown) calRefreshOlderMonths();
       initCalendar();
       if (freshMonth) showToast('✓ Updated', 'updated', 3000);
       else hideToast();
@@ -3532,12 +3530,12 @@ window.addEventListener('DOMContentLoaded', async () => {
 // two identical transactions (e.g. two KRL 4k rides) are handled correctly.
 // fetchCurrentMonth(true) called afterward will overwrite with authoritative rows + rowIndex.
 function patchCurMonthCache() {
-  // After a fresh sheet fetch, the sheet is authoritative. synced:true txHistory entries
-  // absent from the clean cache were deleted from the sheet — don't re-add them.
-  if (curMonthLastFetch > 0) return;
   const today = new Date();
   const y = today.getFullYear(), m = today.getMonth() + 1;
   const cacheKey = curMonthCacheKey(y, m);
+  // After a fresh sheet fetch, the sheet is authoritative. synced:true txHistory entries
+  // absent from the clean cache were deleted from the sheet — don't re-add them.
+  if ((curMonthLastFetchByKey[cacheKey] || 0) > 0) return;
   const mPad = String(m).padStart(2,'0');
   const prefix = `${y}-${mPad}-`;
   const syncedLocal = txHistory.filter(h => h.synced && typeof h.date === 'string' && h.date.startsWith(prefix));

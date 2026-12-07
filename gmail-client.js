@@ -19,9 +19,16 @@ const GmailClient = (() => {
   async function gmailFetch(path) {
     const token = await Auth.getAccessToken();
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const fetchPromise = fetch(GMAIL + path, { headers: { Authorization: 'Bearer ' + token }, signal: ctrl.signal });
+    fetchPromise.catch(() => {});
+    let timer;
     try {
-      const res = await fetch(GMAIL + path, { headers: { Authorization: 'Bearer ' + token }, signal: ctrl.signal });
+      const res = await Promise.race([
+        fetchPromise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => { ctrl.abort(); reject(new Error('Gmail request timed out')); }, 15000);
+        }),
+      ]);
       if (!res.ok) {
         const body = await res.text().catch(() => '');
         const err = new Error(`Gmail ${res.status}: ${body.slice(0, 200)}`);
@@ -30,17 +37,13 @@ const GmailClient = (() => {
       }
       return res.json();
     } catch (e) {
-      if (e.name === 'AbortError') throw new Error('Gmail request timed out');
+      if (e && e.name === 'AbortError') throw new Error('Gmail request timed out');
       throw e;
     } finally { clearTimeout(timer); }
   }
 
   function b64urlToText(data) {
-    const b64 = String(data || '').replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder('utf-8').decode(bytes);
+    return new TextDecoder('utf-8').decode(b64ToBytes(data));
   }
 
   // Walks the MIME tree; prefers a text/plain part, falls back to text/html.

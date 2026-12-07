@@ -44,7 +44,7 @@ async function fetchCurrentMonthFresh() {
       const next = JSON.stringify(j.rows);
       const changed = prev !== next;
       localStorage.setItem(cacheKey, next);
-      curMonthLastFetch = now;
+      curMonthLastFetchByKey[cacheKey] = now;
       _reconcileUnsyncedWithSheet(j.rows, y, m);
       if (mySeq !== curMonthFetchSeq) {
         dupDebugLog('fetchCurrentMonthFresh:staleFetchDiscarded', { y, m, mySeq, curMonthFetchSeq });

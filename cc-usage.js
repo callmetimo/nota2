@@ -168,6 +168,13 @@ function collectCCRows(pmSet) {
 // Transaction list items in the same shape as Search results, so renderTxItemHTML and tap-to-edit work unchanged.
 function ccListItems(listRows) {
   const items = [], seen = new Set();
+  const xfrById = new Map();
+  (HIST.opex || []).forEach((o, j) => {
+    if ((o.cat || o.category) === 'Transfer' && String(o.id || '').startsWith('xfr_')) {
+      if (!xfrById.has(o.id)) xfrById.set(o.id, []);
+      xfrById.get(o.id).push([j, o]);
+    }
+  });
   const add = (source, idx, row) => {
     const k = `${source}:${idx}`;
     if (seen.has(k)) return;
@@ -181,7 +188,7 @@ function ccListItems(listRows) {
     add(source, idx, row);
     // The other leg of a Transfer may sit on a non-CC payment method; pull it in so the pair merges.
     if (source === 'hist-opex' && (row.cat || row.category) === 'Transfer' && String(row.id || '').startsWith('xfr_')) {
-      HIST.opex.forEach((o, j) => { if (j !== idx && o.id === row.id) add('hist-opex', j, o); });
+      (xfrById.get(row.id) || []).forEach(([j, o]) => { if (j !== idx) add('hist-opex', j, o); });
     }
   });
   return mergeTransferPairs(items).sort((a, b) => ccRowIso(b.row).localeCompare(ccRowIso(a.row)));

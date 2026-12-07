@@ -13,16 +13,26 @@ const SheetsClient = (() => {
   async function authedFetch(url, opts = {}, timeoutMs = 15000) {
     const token = await Auth.getAccessToken();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const fetchPromise = fetch(url, {
+      ...opts,
+      headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    fetchPromise.catch(() => {});
+    let timer;
     let res;
     try {
-      res = await fetch(url, {
-        ...opts,
-        headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
+      res = await Promise.race([
+        fetchPromise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('Sheets API request timed out'));
+          }, timeoutMs);
+        }),
+      ]);
     } catch (err) {
-      if (err.name === 'AbortError') throw new Error('Sheets API request timed out');
+      if (err && err.name === 'AbortError') throw new Error('Sheets API request timed out');
       throw err;
     } finally {
       clearTimeout(timer);

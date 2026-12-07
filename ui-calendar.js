@@ -655,9 +655,6 @@ function calScrollToCurrentMonth() {
 
 function calOnScroll() { /* all months pre-rendered on init */ }
 
-// #calOlderMonths is unused in the new calendar layout — all prior months live in #calCollapsedMonths.
-function calRefreshOlderMonths() { /* no-op */ }
-
 // Builds and injects the hidden past-weeks rows for the current month.
 // Called both from calRevealOlder() (first time) and initCalendar() on re-render
 // (when calOlderShown is already true, so calRevealOlder would no-op).

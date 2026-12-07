@@ -1,7 +1,14 @@
-// Calendar day total counts plain Expense only: no Income, Transfer, Investment or credit-card spend
+// Day total = money that left the bank: plain Expense (no Income/Transfer/Investment, no credit-card
+// spend since the card isn't paid yet) plus Transfers INTO a credit-card account (the card payment).
+// Same rule as the month total in calGetMonthData. Feeds the number under each date and the day
+// panel's "total expense" (via data-total).
 function calIsPlainExpense(r) {
   const c = r.category || r.cat;
-  return c !== 'Income' && c !== 'Transfer' && c !== 'Investment' && !isCreditCardPM(r.pm || '');
+  return c !== 'Income' && c !== 'Transfer' && c !== 'Investment' && r.type !== 'income' && r.type !== 'invest' && r.type !== 'transfer' && !isCreditCardPM(r.pm || '');
+}
+function calDayExpense(txs) {
+  return txs.reduce((s, r) => s + (calIsPlainExpense(r) ? (r.amount || r.exp || 0)
+    : (r.cat === 'Transfer' && isCreditCardPM(r.transferToPm) ? (r.amt || 0) : 0)), 0);
 }
 
 // The day-cell data-txns payload. Was copy-pasted four times (calBuildMonthHTML,
@@ -313,7 +320,7 @@ function calBuildMonthHTML(year, month, today, collapseBtn = '') {
       const cellY    = isCur ? year : (cell.next ? nextYear : prevYear);
       const cellM    = isCur ? month : (cell.next ? nextMonth : prevMonth);
       const txs      = getTxByDayFor(cellY, cellM)[cell.day] || [];
-      const dayTotal = txs.filter(calIsPlainExpense).reduce((s, r) => s + (r.amount || r.exp || 0), 0);
+      const dayTotal = calDayExpense(txs);
       const hasData  = txs.length > 0;
       const allProjected = hasData && txs.every(r => r.projected);
       const hasFuture = hasData && txs.some(r => r.future && isFuture);
@@ -388,7 +395,7 @@ function calGetRemainingWeeksHTML(year, month, today) {
       const isCur = (dy === year && dm === month);
       const isFuture = d > today;
       const txs = getTxByDayFor(dy, dm)[dd] || [];
-      const dayTotal = txs.filter(calIsPlainExpense).reduce((s, r) => s + (r.amount || r.exp || 0), 0);
+      const dayTotal = calDayExpense(txs);
       const hasData = txs.length > 0;
 
       let cls = 'cal-day' + (isCur ? (isFuture && hasData ? ' future' : (hasData ? ' has-data' : '')) : ' other-month');
@@ -425,7 +432,7 @@ function calGetCurrentWeekHTML(year, month, today) {
     const isToday  = (dy === today.getFullYear() && dm === today.getMonth() + 1 && dd === todayD);
     const isFuture = d > today;
     const txs      = getTxByDayFor(dy, dm)[dd] || [];
-    const dayTotal = txs.filter(calIsPlainExpense).reduce((s, r) => s + (r.amount || r.exp || 0), 0);
+    const dayTotal = calDayExpense(txs);
     const hasData  = txs.length > 0;
 
     let cls = 'cal-day';
@@ -699,7 +706,7 @@ function calBuildCurrentMonthHiddenWeeks() {
         // credit-card spend. A day in one of these "hidden weeks" of the current month
         // (every week except the single highlighted current-week row) showed a
         // different total than the exact same day would show elsewhere.
-        const total  = txs.filter(calIsPlainExpense).reduce((s,r)=>s+(r.amount||r.exp||0),0);
+        const total  = calDayExpense(txs);
         const hasData = txs.length > 0;
         let cls = 'cal-day' + (isCur ? (hasData ? ' has-data' : '') : ' other-month') + (d >= 5 ? ' weekend' : '');
         const txJson = calTxJson(txs);

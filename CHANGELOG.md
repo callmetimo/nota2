@@ -688,6 +688,8 @@ Ran *before* Session 68's CC Usage work (which starts at v4.124). The distilled,
 - **Same number as the calendar cell**: the panel's total is the cell's `data-total`, which comes from the same `dayTotal` (`calIsPlainExpense`: excludes Income, Transfer, Investment and credit-card spend). No calculation change was needed; the label now says what it counts.
 - Not browser-verified: checked with `node --check` only.
 - Bumped `APP_VERSION` to `'v4.153'`.
+- **Day total follows the month rule (v4.154)**: the day total (under each date and the panel's "total expense") is now `calDayExpense()`: plain Expense (no Income/Transfer/Investment, and no credit-card spend because the money hasn't left the bank) **plus Transfers into a credit-card account** (the card payment, counted on its transfer date). This is the same rule as the month total in `calGetMonthData`, so the daily totals add up to it. The four copy-pasted `filter(calIsPlainExpense).reduce(...)` sums were replaced by the one helper; `calIsPlainExpense` also checks the row `type`. Verified with a small assert script (100 cash + 300 transfer to card = 400; card purchase, income, invest, non-card transfer excluded) and `node --check`; not browser-verified.
+- Bumped `APP_VERSION` to `'v4.154'`.
 
 #### Session 72: Ponytail Audit & Fixes 1–14 (v4.154) (Antigravity)
 - **Bug & data-integrity fixes (`data-store.js`, `app-core.js`, `ui-settings.js`, `recurring.js`, `accounts.js`)**:

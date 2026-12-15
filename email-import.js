@@ -316,6 +316,7 @@ const EmailImport = (() => {
       pm: pmValid(rule && rule.pm) ? rule.pm : (pmValid(pm) ? pm : (srcDef && pmValid(srcDef.pm) ? srcDef.pm : '')), notes,
       ambiguous: !!parsed.ambiguous, sourceId: src ? src.id : '',
       foreign: parsed.ccy !== 'IDR' ? `${parsed.ccy} ${parsed.nativeAmount}` : '',
+      fCcy: parsed.ccy !== 'IDR' ? parsed.ccy : '', fNative: parsed.nativeAmount || 0,
       targetKey: parsed.targetKey || '',
       toPm: pmValid(findAccountPm(parsed.targetKey)) ? findAccountPm(parsed.targetKey) : '',
       kind: (rule && KINDS.includes(rule.type)) ? rule.type
@@ -541,7 +542,33 @@ const EmailImport = (() => {
       checking = false;
       renderPage();
     }
+    await estimateForeign().catch(() => {});
     maybeShowPopup();
+  }
+
+  // A foreign charge on a Rp account: the bank's Rp figure is not in the email, so start from today's
+  // rate and mark it "≈" (+ "est." in the notes). The user corrects it once the real figure posts.
+  // shortcut: spot rate, not the bank's rate + fee (a few % off); fine as a placeholder to edit later.
+  async function foreignRate(ccy) {
+    if (typeof fxRates === 'undefined') return 0;
+    if (!fxRates[ccy]) {
+      try {
+        const j = await (await fetchWithTimeout(`https://api.frankfurter.app/latest?from=${encodeURIComponent(ccy)}&to=IDR`)).json();
+        if (j.rates && j.rates.IDR) fxRates[ccy] = j.rates.IDR;
+      } catch (e) { /* offline / unsupported code: no estimate, user types it */ }
+    }
+    return fxRates[ccy] || 0;
+  }
+  async function estimateForeign() {
+    for (const it of pending) {
+      if (it.amount > 0 || !it.fCcy || !(it.fNative > 0) || itemCcy(it) !== 'IDR' || (it.kind !== 'expense' && it.kind !== 'income')) continue;
+      const rate = await foreignRate(it.fCcy);
+      if (!rate) continue;
+      it.amount = it.estAmount = Math.round(it.fNative * rate);
+      it.est = true;
+      it.notes = [it.notes, 'est.'].filter(Boolean).join(' · ');
+      it.checked = isComplete(it);
+    }
   }
 
   // The review list lives in the combined popup (PendingPrompt, recurring.js) beside any due
@@ -577,7 +604,7 @@ const EmailImport = (() => {
       }
       if (it.ambiguous) meta += ' · ' + orange('Check amount');
       if (it.amount > 0 && dupCount[`${it.date}|${it.amount}`] > 1) meta += ' · ' + orange('Possible duplicate');
-      const amt = it.amount > 0 ? ((xfer || inv) ? '' : (income ? '+' : '-')) + fAmt(it) : (it.foreign ? esc(it.foreign) : '—');
+      const amt = it.amount > 0 ? ((xfer || inv) ? '' : (income ? '+' : '-')) + (it.est ? '≈' : '') + fAmt(it) : (it.foreign ? esc(it.foreign) : '—');
       return `<div class="recurring-prompt-item" ${ok ? '' : 'style="border-left:2px solid #ff9500;padding-left:8px"'}>
         <input class="recurring-prompt-check" type="checkbox" data-eidx="${i}" ${it.checked && ok ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="EmailImport.onCheck(${i}, this.checked)">
         <div class="recurring-prompt-info" onclick="EmailImport.openEdit(${i})" style="cursor:pointer">
@@ -770,7 +797,11 @@ const EmailImport = (() => {
     const el = document.getElementById('emailEditAmount');
     el.previousElementSibling.textContent = `${editKind === 'invest' ? 'Total' : 'Amount'} (${unit})`;
     el.inputMode = c === 'IDR' ? 'numeric' : 'decimal';
-    el.placeholder = it.foreign ? `${it.foreign} → enter ${unit}` : '0';
+    el.placeholder = '0';
+    const hint = document.getElementById('emailEditAmountHint');
+    if (hint) hint.textContent = !it.foreign ? '' : (it.est && it.amount === it.estAmount
+      ? `Charged ${it.foreign}. Estimate at today's rate — fix it once the real Rp posts in the CIMB app.`
+      : `Charged ${it.foreign}. Enter the ${unit} amount from the bank app.`);
   }
 
   function onRememberToggle() {
@@ -836,6 +867,7 @@ const EmailImport = (() => {
     if (!(amount > 0)) { showToast('Enter an amount', 'error'); return; }
     if (!date) { showToast('Pick a date', 'error'); return; }
     Object.assign(it, { kind, tx, pm, amount, date, checked: true, ambiguous: false });
+    if (it.est && amount !== it.estAmount) { it.est = false; it.notes = String(it.notes || '').replace(/(^| · )est\.$/, ''); }
     if (inv) Object.assign(it, { lot, action: document.getElementById('emailEditAction').value });
     else it.cat = cat;
     if (remember) {
@@ -1404,7 +1436,7 @@ const EmailImport = (() => {
   const _internals = {
     get config() { return config; }, get pending() { return pending; }, get seen() { return seen; },
     setPending(p) { pending = p; }, buildItem, messageBody, ruleMatches, findAccountPm, isComplete, suggestPattern,
-    buildQuery, sourceFor, readWith, defaultSources, normalizeConfig, suggestSource, insertSource, newSource,
+    estimateForeign, buildQuery, sourceFor, readWith, defaultSources, normalizeConfig, suggestSource, insertSource, newSource,
   };
 
   return {

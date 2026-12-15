@@ -41,6 +41,7 @@ function createImportContext() {
     },
     allCategories: ['Food & Drink', 'Transportation', 'Shopping', 'Utilities'],
     allPMs: ['BCA', 'Cash', 'CC BCA', 'GoPay', 'CIMB Niaga', 'USD CIMB'],
+    fxRates: { EUR: 19500 },
     getOpexPmCcy: pm => (pm === 'USD CIMB' ? 'USD' : 'IDR'),
   };
   sandbox.window = sandbox;
@@ -63,6 +64,20 @@ t('debit card in NZD on a USD account: amount left for the user; in USD it is fi
   const usd = i.buildItem(EP.parse(body('12.30 USD'), ''), 'g2', null);
   assert.equal(usd.amount, 12.3);
 });
+
+try { await (async () => {
+  const i = createImportContext();
+  i.config.accounts.push({ key: '528919********27', pm: 'CIMB Niaga' });
+  const it = i.buildItem(EP.parse(`Kartu Kredit CIMB\nNo. Kartu Kredit\t:\t5289-19XX-XXXX-XX27\nJumlah Transaksi\t:\t33.80 EUR\nTanggal/Waktu Transaksi\t:\t2026-12-15/14:56:21\nNama Merchant\t:\tSP KURZGESAGT STORE MUNICH DEU\nKartu Kredit CIMB Niaga`, ''), 'g3', { cat: 'Shopping', kind: 'expense' });
+  assert.ok(it);
+  i.setPending([it]);
+  await i.estimateForeign();
+  assert.equal(it.amount, Math.round(33.8 * 19500));
+  assert.equal(it.est, true);
+  assert.match(it.notes, /est\.$/);
+  assert.ok(i.isComplete(it));
+})(); passed++; console.log('  ok  EUR charge on a Rp card: estimate at today rate, marked est.'); }
+catch (e) { console.error('FAIL  EUR estimate\n      ' + e.message); process.exitCode = 1; }
 
 // ── buildQuery ───────────────────────────────────────────────
 t('buildQuery: constructs Gmail search query from sources', () => {

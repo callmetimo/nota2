@@ -707,3 +707,8 @@ Ran *before* Session 68's CC Usage work (which starts at v4.124). The distilled,
   - Escaped `a.color` with `esc()` in `renderAccountBalanceCards()`, and indexed `xfr_` rows in `ccListItems()` to avoid an `O(N^2)` scan.
 - **Verified**: `node --check` on all `*.js` and `tests/*.js`, `vm.Script` parse of all 3 inline `<script>` blocks in `index.html`, and all 4 test suites (82 tests passing).
 - Bumped `APP_VERSION` to `'v4.154'`.
+
+#### Email Import: estimate for foreign charges on Rp cards
+- A foreign-currency charge on a Rp account (e.g. `EUR 33.80` on CC Niaga) used to need the Rp typed by hand, and the placeholder `EUR 33.8 → enter Rp` was cut off. Now `estimateForeign()` prefills `native × today's rate` (rate from `fxRates`, else fetched from frankfurter.app and cached), shows it as `≈`, and adds `est.` to the notes. Editing the amount clears the mark; confirming it unchanged keeps it.
+- Amount placeholder is just `0`; the foreign amount and what to do sit in a hint line under the field (`#emailEditAmountHint`).
+- Not applied to foreign-currency accounts (those take the amount in their own currency, see Session 70). Estimate is the spot rate, not the bank's rate + fee, so a few % off until corrected.

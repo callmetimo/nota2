@@ -26,7 +26,7 @@ function calTxJson(txs) {
     cat: r.category || r.cat || '',
     pm: r.pm || '',
     amt: r.amount || r.exp || r.inc || 0,
-    type: (r.category || r.cat) === 'Income' ? 'income' : ((r.category || r.cat) === 'Investment' ? 'invest' : ((r.category || r.cat) === 'Transfer' ? 'transfer' : '')),
+    type: ((r.category || r.cat) === 'Income' || r.inc || r.isIncome || r.type === 'income') ? 'income' : ((r.category || r.cat) === 'Investment' ? 'invest' : ((r.category || r.cat) === 'Transfer' ? 'transfer' : '')),
     rowIndex: r.rowIndex || null,
     sheetId: r.rowIndex ? (r.id || null) : null,
     notes: r.notes || '',
@@ -611,7 +611,7 @@ function initCalendar() {
       const tc = todayCells[0];
       const txns = JSON.parse(tc.dataset.txns || '[]');
       if (txns.length > 0) {
-        calSelectDay(tc, todayStr, fRp(txns.reduce((s,t)=>s+(t.amt||0),0)), true);
+        calSelectDay(tc, todayStr, tc.dataset.total || '', true); // was summing every txn incl. income/CC/transfer
       } else {
         document.getElementById('calTxDate').textContent =
           today.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});

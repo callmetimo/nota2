@@ -431,7 +431,7 @@ html.wide .cal-day-dots{height:7px;margin:4px auto 3px;border-radius:4px}
 .cal-tx-item:active{background:var(--bg3)}
 .cal-tx-edit-chevron{color:var(--text3);font-size:18px;flex-shrink:0;padding-left:4px}
 .cal-tx-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--accent)}
-.cal-tx-dot.income{background:var(--green)}
+.cal-tx-dot.income{background:#16a34a}
 .cal-tx-dot.invest{background:var(--blue)}
 .cal-tx-dot.transfer{background:#a78bfa}
 .cal-tx-dot.unsynced{background:#ff9500}

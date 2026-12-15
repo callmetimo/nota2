@@ -17,7 +17,7 @@ function t(name, fn) {
   catch (e) { console.error('FAIL  ' + name + '\n      ' + e.message); process.exitCode = 1; }
 }
 
-function createImportContext() {
+function createImportContext(extra = {}) {
   const sandbox = {
     console,
     setTimeout: () => {},
@@ -44,6 +44,7 @@ function createImportContext() {
     fxRates: { EUR: 19500 },
     getOpexPmCcy: pm => (pm === 'USD CIMB' ? 'USD' : 'IDR'),
   };
+  Object.assign(sandbox, extra);
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(parserSrc + '\nthis.EmailParser = EmailParser;', sandbox);
@@ -78,6 +79,17 @@ try { await (async () => {
   assert.ok(i.isComplete(it));
 })(); passed++; console.log('  ok  EUR charge on a Rp card: estimate at today rate, marked est.'); }
 catch (e) { console.error('FAIL  EUR estimate\n      ' + e.message); process.exitCode = 1; }
+
+try { await (async () => {
+  const store = {};
+  const i = createImportContext({ fxRates: {}, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+    fetchWithTimeout: async () => ({ json: async () => ({ result: 'success', rates: { IDR: 16000, USD: 1, CZK: 20, VND: 25000 } }) }) });
+  const r = await i.loadFxTable();
+  assert.equal(r.CZK, 800);
+  assert.equal(r.VND, 0.64);
+  assert.ok(store.notapub_fx_all);
+})(); passed++; console.log('  ok  rate table covers CZK/VND and is cached'); }
+catch (e) { console.error('FAIL  rate table\n      ' + e.message); process.exitCode = 1; }
 
 // ── buildQuery ───────────────────────────────────────────────
 t('buildQuery: constructs Gmail search query from sources', () => {

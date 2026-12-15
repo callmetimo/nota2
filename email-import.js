@@ -549,15 +549,28 @@ const EmailImport = (() => {
   // A foreign charge on a Rp account: the bank's Rp figure is not in the email, so start from today's
   // rate and mark it "≈" (+ "est." in the notes). The user corrects it once the real figure posts.
   // shortcut: spot rate, not the bank's rate + fee (a few % off); fine as a placeholder to edit later.
+  // Rates for ~160 currencies (incl. VND, CZK, PLN) from one free call, cached in localStorage so the
+  // app still estimates offline abroad; refreshed after 12 h, and an old cache beats no estimate.
+  const LS_FX = 'notapub_fx_all';
+  let fxTable = null;
+  async function loadFxTable() {
+    if (!fxTable) { try { fxTable = JSON.parse(localStorage.getItem(LS_FX) || 'null'); } catch (e) { /* none yet */ } }
+    if (fxTable && Date.now() - fxTable.t < 12 * 3600e3) return fxTable.r;
+    try {
+      const j = await (await fetchWithTimeout('https://open.er-api.com/v6/latest/USD')).json();
+      const idr = j.rates && j.rates.IDR;
+      if (j.result === 'success' && idr) {
+        const r = {};
+        for (const [c, v] of Object.entries(j.rates)) if (v > 0) r[c] = idr / v;   // Rp per 1 unit
+        fxTable = { t: Date.now(), r };
+        try { localStorage.setItem(LS_FX, JSON.stringify(fxTable)); } catch (e) { /* storage full / blocked */ }
+      }
+    } catch (e) { /* offline: keep the cache */ }
+    return fxTable ? fxTable.r : {};
+  }
   async function foreignRate(ccy) {
-    if (typeof fxRates === 'undefined') return 0;
-    if (!fxRates[ccy]) {
-      try {
-        const j = await (await fetchWithTimeout(`https://api.frankfurter.app/latest?from=${encodeURIComponent(ccy)}&to=IDR`)).json();
-        if (j.rates && j.rates.IDR) fxRates[ccy] = j.rates.IDR;
-      } catch (e) { /* offline / unsupported code: no estimate, user types it */ }
-    }
-    return fxRates[ccy] || 0;
+    if (typeof fxRates !== 'undefined' && fxRates[ccy]) return fxRates[ccy];   // Nota's own (account currencies)
+    return (await loadFxTable())[ccy] || 0;
   }
   async function estimateForeign() {
     for (const it of pending) {
@@ -1425,6 +1438,7 @@ const EmailImport = (() => {
   function init() {
     loadLocal();
     if (!isEnabled()) return;
+    loadFxTable().catch(() => {});   // warm the rate cache while online, ready for use abroad
     window.addEventListener('notaTokenObtained', () => setTimeout(() => check(), 1500));
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') setTimeout(() => check(), 1000);
@@ -1436,7 +1450,7 @@ const EmailImport = (() => {
   const _internals = {
     get config() { return config; }, get pending() { return pending; }, get seen() { return seen; },
     setPending(p) { pending = p; }, buildItem, messageBody, ruleMatches, findAccountPm, isComplete, suggestPattern,
-    estimateForeign, buildQuery, sourceFor, readWith, defaultSources, normalizeConfig, suggestSource, insertSource, newSource,
+    estimateForeign, loadFxTable, buildQuery, sourceFor, readWith, defaultSources, normalizeConfig, suggestSource, insertSource, newSource,
   };
 
   return {

@@ -1068,7 +1068,7 @@ function calSelectDay(cell, dateStr, totalStr, noScroll) {
           <div class="cal-tx-tx">${esc(tx.tx)}${tx.projected ? '<span class="proj-badge">Projected</span>' : ''}${isTrulyFuture ? '<span class="future-badge">Future</span>' : ''}</div>
           <div class="cal-tx-meta">${isTransfer ? 'Transfer' : esc(tx.cat) + ' - ' + esc(tx.pm)}${canSyncProjected ? ` · ${notaTap(1)} for options` : ''}${canTransferEdit ? ` · ${notaTap(1)} to edit` : ''}</div>
         </div>
-        <div class="cal-tx-amt ${tx.type||''}">${fRp(tx.amt)}</div>
+        <div class="cal-tx-amt ${tx.type||''}">${tx.type === 'income' ? '+' : ''}${fRp(tx.amt)}</div>
         ${canEdit || canSyncProjected || canTransferEdit ? '<div class="cal-tx-edit-chevron">›</div>' : ''}
       </div>`;
     }).join('');

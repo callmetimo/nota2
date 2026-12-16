@@ -23,7 +23,7 @@ if (location.protocol === 'http:' && location.hostname !== 'localhost' && locati
   location.replace('https:' + location.href.slice(5));
 }
 
-const APP_VERSION = 'v4.158';
+const APP_VERSION = 'v4.159';
 const APP_BUILD = '2026-12-06a'; // surfaced in the Account page (see #acctInfoBuild) for support diagnostics
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(e => console.warn('[SW]', e.message));
@@ -2830,6 +2830,8 @@ function performSearch(query) {
     if (!(txMatch || notesMatch)) continue;
     // Synced local rows linger in txHistory until pruned; skip when the same tx already came from HIST
     if (r.synced) {
+      // Edited elsewhere (sheet/another device) its signature no longer matches; the sheet load already holds the row.
+      if (!histLoadFailed && +r.id < histLoadedAt) continue;
       const dt = new Date(r.date);
       const amt = r.amount || r.exp || r.inc || 0;
       if (histOpex.some(h => h.tx === (r.tx || r.payee || '') && h.y === dt.getFullYear() && h.m === dt.getMonth() &&

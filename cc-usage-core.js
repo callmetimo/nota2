@@ -77,9 +77,13 @@ const CCUsageCore = (() => {
       if ((r.exp || 0) > 0) push(rowIso(r), r.pm, 'charge', r.exp, r, 'hist-opex', i);
       else if ((r.inc || 0) > 0) push(rowIso(r), r.pm, 'credit', r.inc, r, 'hist-opex', i);
     });
+    // An edit keeps the row's id but changes its signature (e.g. converting a charge to an installment on another
+    // device), so the signature match below cannot see this device's stale copy: the id says the sheet row supersedes it.
+    const sheetIds = new Set(histOpex.filter(r => r.id != null && r.id !== '').map(r => String(r.id)));
     const used = {};
     txHistory.forEach((h, i) => {
       if (!h.date) return;
+      if (h.id != null && sheetIds.has(String(h.id))) return;
       const date = String(h.date).slice(0, 10);
       // Synced rows are not skipped outright: a row saved for an earlier month is `synced` but that month is
       // not reloaded into histOpex until the next full load. Counting by signature keeps it once either way.

@@ -92,7 +92,9 @@ function calGetMonthData(year, month) {
   // has no rowIndex, making it appear non-editable.
   const _now = new Date();
   const isCurrentCalMonth = (year === _now.getFullYear() && month === _now.getMonth() + 1);
-  const local = (txHistory || []).filter(r => !(isCurrentCalMonth && r.synced));
+  // Other months: a synced row saved before the last full sheet load is already in that load (or was edited there,
+  // which changes its signature and made the stale copy show twice), so the sheet row wins.
+  const local = (txHistory || []).filter(r => !(r.synced && (isCurrentCalMonth || (!histLoadFailed && +r.id < histLoadedAt))));
   // Defensive dedup against HIST.opex by content signature, independent of the `synced`
   // flag. On iOS PWA, the app can be killed mid-sync before the callback that flips
   // synced:true ever runs, even though the server already wrote the row — leaving a

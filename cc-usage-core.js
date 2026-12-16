@@ -57,7 +57,8 @@ const CCUsageCore = (() => {
   // exp|inc, ...}) plus local rows the sheet data does not have yet (txHistory: {date, tx, amount, type, pm,
   // fromPm, toPm, synced, ...}). `ref` says where a row came from ('hist-opex' / 'local-opex' + index).
   // Future-dated rows are left out. Amounts are IDR; `kind` carries the direction.
-  function normalizeRows({ histOpex, txHistory, pmSet, today }) {
+  // sheetLoadedAt: ms timestamp of the last full sheet load (0 = unknown or failed: every synced local row is kept).
+  function normalizeRows({ histOpex, txHistory, pmSet, today, sheetLoadedAt = 0 }) {
     const rows = [];
     const rowIso = r => (r.date ? String(r.date).slice(0, 10) : iso(r.y, r.m, r.d));
     const push = (date, pm, kind, amount, r, source, idx) => {
@@ -77,13 +78,14 @@ const CCUsageCore = (() => {
       if ((r.exp || 0) > 0) push(rowIso(r), r.pm, 'charge', r.exp, r, 'hist-opex', i);
       else if ((r.inc || 0) > 0) push(rowIso(r), r.pm, 'credit', r.inc, r, 'hist-opex', i);
     });
-    // An edit keeps the row's id but changes its signature (e.g. converting a charge to an installment on another
-    // device), so the signature match below cannot see this device's stale copy: the id says the sheet row supersedes it.
-    const sheetIds = new Set(histOpex.filter(r => r.id != null && r.id !== '').map(r => String(r.id)));
+    // A local row's id is its save time (Date.now()); the sheet gives the row its own UUID, so ids never match. An edit
+    // made on another device (e.g. converting a charge to an installment) changes the sheet row's signature, so the
+    // signature match below cannot see this device's stale copy. A synced row saved before the sheet history was last
+    // loaded is already in (or was edited/deleted in) that load, so the sheet is authoritative for it.
     const used = {};
     txHistory.forEach((h, i) => {
       if (!h.date) return;
-      if (h.id != null && sheetIds.has(String(h.id))) return;
+      if (h.synced && +h.id < sheetLoadedAt) return;
       const date = String(h.date).slice(0, 10);
       // Synced rows are not skipped outright: a row saved for an earlier month is `synced` but that month is
       // not reloaded into histOpex until the next full load. Counting by signature keeps it once either way.

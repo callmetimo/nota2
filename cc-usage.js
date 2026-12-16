@@ -162,7 +162,7 @@ const ccRowIso = r => (r.date ? String(r.date).slice(0, 10) : ccIso(r.y, r.m, r.
 
 // The group's rows for the core, read from Nota's data (see CCUsageCore.normalizeRows).
 function collectCCRows(pmSet) {
-  return CCUsageCore.normalizeRows({ histOpex: HIST.opex || [], txHistory: txHistory || [], pmSet, today: todayISO() });
+  return CCUsageCore.normalizeRows({ histOpex: HIST.opex || [], txHistory: txHistory || [], pmSet, today: todayISO(), sheetLoadedAt: histLoadFailed ? 0 : histLoadedAt });
 }
 
 // Transaction list items in the same shape as Search results, so renderTxItemHTML and tap-to-edit work unchanged.

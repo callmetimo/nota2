@@ -23,7 +23,7 @@ if (location.protocol === 'http:' && location.hostname !== 'localhost' && locati
   location.replace('https:' + location.href.slice(5));
 }
 
-const APP_VERSION = 'v4.157';
+const APP_VERSION = 'v4.158';
 const APP_BUILD = '2026-12-06a'; // surfaced in the Account page (see #acctInfoBuild) for support diagnostics
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(e => console.warn('[SW]', e.message));
@@ -179,6 +179,7 @@ const STOCK_TYPE = {'USDIDR CIMB':'Forex'};
 const HIST = {opex:[], invest:[], txCat:{}, txPm:{}, txAccount:{}, stockType:{}, cashBalance:0};
 
 let histLoaded = false;
+let histLoadedAt = 0; // Date.now() of the last full allOpex load/refresh (CC Usage trusts the sheet for local rows saved before it)
 let histLoadFailed = false; // true once loadHistData() has exhausted its retry and fallen back to cache
 let histLoadCallbacks = [];
 
@@ -3093,6 +3094,7 @@ async function loadHistData(_isRetry) {
     if (j.txPm)  { HIST.txPm  = j.txPm;  localStorage.setItem('notapub_txPm', JSON.stringify(j.txPm)); }
     histLoaded = true;
     histLoadFailed = false;
+    histLoadedAt = Date.now();
     pruneStaleHistory();
     buildAccountBalances();
     renderAccountBalanceCards();
@@ -3154,6 +3156,7 @@ window.addEventListener('notaOpexUpdated', (e) => {
   const payload = e.detail;
   if (!payload || !Array.isArray(payload.rows)) return;
   HIST.opex = payload.rows;
+  histLoadedAt = Date.now();
   const now = new Date();
   const cachedRows = JSON.parse(localStorage.getItem(curMonthCacheKey()) || 'null');
   if (cachedRows && cachedRows.length > 0) _applyCurrentMonthRows(cachedRows, now.getFullYear(), now.getMonth()+1);

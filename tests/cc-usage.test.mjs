@@ -220,14 +220,16 @@ t('normalizeRows: a synced local row for an earlier month still counts when the 
   assert.equal(norm([hrow(2026, 9, 10, 'CC', 'Old buy', 500)], [synced]).length, 1);
 });
 
-t('normalizeRows: a local row whose id is in the sheet is superseded even when the sheet row was edited (no ghost)', () => {
-  // converted to an installment elsewhere: same id, new date/name/amount in the sheet
-  const stale = local('2026-10-29', 'CC', 'Hotel', 2079774, { id: 'abc', synced: true });
-  const edited = { ...hrow(2026, 9, 30, 'CC', 'Hotel (1/3)', 693258), id: 'abc' };
-  const r = norm([edited], [stale]);
-  assert.deepEqual(r.map(x => [x.amount, x.ref.source]), [[693258, 'hist-opex']]);
-  // a different id still falls back to the signature match
-  assert.equal(norm([{ ...edited, id: 'zzz' }], [stale]).length, 2);
+t('normalizeRows: a synced local row saved before the last sheet load is superseded by the sheet (no ghost after an edit elsewhere)', () => {
+  // converted to an installment on another device: the sheet row has a new date/name/amount, so no signature matches
+  const stale = local('2026-10-29', 'CC', 'Hotel', 2079774, { id: 1000, synced: true });
+  const edited = hrow(2026, 9, 30, 'CC', 'Hotel (1/3)', 693258);
+  const at = (sheetLoadedAt) => C.normalizeRows({ histOpex: [edited], txHistory: [stale], pmSet: new Set(['cc']), today: TODAY, sheetLoadedAt });
+  assert.deepEqual(at(2000).map(x => [x.amount, x.ref.source]), [[693258, 'hist-opex']]);
+  // saved after the load (not in the sheet payload yet), load time unknown/failed, or never synced: still counted
+  assert.equal(at(500).length, 2);
+  assert.equal(at(0).length, 2);
+  assert.equal(C.normalizeRows({ histOpex: [edited], txHistory: [{ ...stale, synced: false }], pmSet: new Set(['cc']), today: TODAY, sheetLoadedAt: 2000 }).length, 2);
 });
 
 t('normalizeRows: the signature includes the card, so a row on another account never hides a card row', () => {
